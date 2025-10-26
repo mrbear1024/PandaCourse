@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  AUTHOR
+  ADMIN
+}
+
+enum CourseStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  UNLISTED
+}
+
+enum Visibility {
+  PUBLISHED
+  UNLISTED
+  PRIVATE
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELED
+  EXPIRED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  MOCK
+  WECHAT
+  ALIPAY
+  STRIPE
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  userName     String?   @unique
+  nickname     String?
+  passwordHash String
+  role         UserRole  @default(USER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  courses      Course[]  @relation("CourseAuthor")
+  enrollments  Enrollment[]
+  orders       Order[]
+}
+
+model Course {
+  id            String        @id @default(cuid())
+  name          String
+  slug          String        @unique
+  coverUrl      String
+  authorId      String
+  author        User          @relation("CourseAuthor", fields: [authorId], references: [id])
+  desc          String
+  highlight     String?
+  priceInCents  Int
+  isFree        Boolean       @default(false)
+  status        CourseStatus  @default(DRAFT)
+  visibility    Visibility    @default(PUBLISHED)
+  category      String?
+  tags          String[]
+  totalLessons  Int           @default(0)
+  totalDuration Int           @default(0)
+  sortOrder     Int           @default(0)
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  articles      Article[]
+  enrollments   Enrollment[]
+  orderItems    OrderItem[]
+
+  @@index([status, visibility])
+}
+
+model Article {
+  id             String   @id @default(cuid())
+  courseId       String
+  course         Course   @relation(fields: [courseId], references: [id])
+  title          String
+  slug           String
+  coverUrl       String?
+  contentMdx     String
+  videoUrl       String?
+  position       Int
+  isFreePreview  Boolean  @default(false)
+  readingTime    Int?
+  wordCount      Int?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+
+  @@unique([courseId, slug])
+  @@index([courseId, position])
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  source    String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  course    Course   @relation(fields: [courseId], references: [id])
+
+  @@unique([userId, courseId])
+}
+
+model Order {
+  id                      String          @id @default(cuid())
+  userId                  String
+  status                  OrderStatus     @default(PENDING)
+  provider                PaymentProvider @default(MOCK)
+  currency                String          @default("CNY")
+  totalInCents            Int
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  idempotencyKey          String?         @unique
+  stripeCheckoutSessionId String?         @unique
+  stripePaymentIntentId   String?
+
+  user     User      @relation(fields: [userId], references: [id])
+  items    OrderItem[]
+  payment  Payment?
+
+  @@index([userId, status])
+}
+
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  courseId  String
+  unitPrice Int
+  quantity  Int    @default(1)
+  title     String
+  coverUrl  String?
+
+  order     Order  @relation(fields: [orderId], references: [id])
+  course    Course @relation(fields: [courseId], references: [id])
+}
+
+model Payment {
+  id                String          @id @default(cuid())
+  orderId           String          @unique
+  status            PaymentStatus   @default(PENDING)
+  provider          PaymentProvider @default(MOCK)
+  providerTradeNo   String?
+  amountInCents     Int
+  paidAt            DateTime?
+  meta              Json?
+  paymentIntentId   String?
+  checkoutSessionId String?
+
+  order Order @relation(fields: [orderId], references: [id])
+}

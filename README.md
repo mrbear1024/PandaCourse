@@ -1,0 +1,83 @@
+# Pandacourse 知识付费平台
+
+基于 Next.js 14 + Prisma + Tailwind 的全栈知识付费平台原型，涵盖课程展示、购买与学习体验。当前实现覆盖首页、课程详情、学习阅读页、结算流程、用户中心与核心 API/数据模型。
+
+## 技术栈
+
+- Next.js 14（App Router, Server Components, TypeScript）
+- TailwindCSS + shadcn/ui 组件库 + lucide-react 图标
+- Prisma ORM（PostgreSQL）
+- NextAuth（Credentials Provider）
+- Stripe/微信/支付宝 可插拔支付抽象（默认 MOCK）
+- MDX 渲染：remark/rehype 管线 + Prism 代码高亮
+
+## 快速开始
+
+```bash
+# 安装依赖
+npm install
+
+# 配置环境变量
+cp .env.example .env
+# 更新数据库、NextAuth 等配置
+
+# 生成 Prisma Client
+npm run prisma:generate
+
+# 初始化数据库结构（需 Postgres）
+npm run prisma:migrate
+
+# 写入示例数据（包含管理端/讲师/学员账号）
+npm run prisma:seed
+
+# 启动开发服务器
+npm run dev
+```
+
+> 未配置 `DATABASE_URL` 时，应用会自动回退到演示数据模式，仅可浏览课程，登录 / 下单等能力会被禁用。
+
+默认示例账号：
+
+| 角色 | 邮箱 | 密码 |
+| --- | --- | --- |
+| Admin | admin@pandacourse.dev | Passw0rd! |
+| Author | author@pandacourse.dev | Passw0rd! |
+| User | student@pandacourse.dev | Passw0rd! |
+
+## 可用脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 启动 Next.js 开发服务器 |
+| `npm run build` | 构建生产版本 |
+| `npm run start` | 运行生产服务器 |
+| `npm run lint` | 执行 ESLint |
+| `npm run prisma:generate` | 生成 Prisma Client |
+| `npm run prisma:migrate` | 本地迁移（开发） |
+| `npm run prisma:seed` | 执行 `prisma/seed.ts` |
+
+## 目录结构
+
+```
+src/
+  app/                # App Router 页面与 API route handlers
+  components/         # UI 组件（含 shadcn 移植）
+  lib/                # 领域服务、工具、验证器
+  types/              # 类型声明扩展
+prisma/
+  schema.prisma       # 数据模型
+  seed.ts             # 种子数据脚本
+public/
+  placeholder-*.svg   # 占位封面
+```
+
+## TODO / 后续规划
+
+- [ ] 管理后台（课程增删改、章节排序、发布流程）
+- [ ] 速率限制 & 操作日志统一化
+- [ ] 支付 Provider 实际接入（Stripe、微信、支付宝）
+- [ ] 上传接口与后台素材管理
+- [ ] Dockerfile / docker-compose 一键部署
+- [ ] E2E 测试与 Playwright 流程脚本
+
+欢迎在此基础上扩展，完善后台管理与支付集成能力。
