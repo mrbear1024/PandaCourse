@@ -22,9 +22,6 @@ export async function Header() {
           <Link href="/me/courses" className="hover:text-foreground transition-colors">
             我的课程
           </Link>
-          <Link href="/checkout" className="hover:text-foreground transition-colors hidden md:inline-flex">
-            结算中心
-          </Link>
         </nav>
 
         <div className="flex items-center gap-3">

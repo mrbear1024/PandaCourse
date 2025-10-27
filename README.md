@@ -36,6 +36,22 @@ npm run dev
 
 > 未配置 `DATABASE_URL` 时，应用会自动回退到演示数据模式，仅可浏览课程，登录 / 下单等能力会被禁用。
 
+### 微信支付 H5 配置
+
+如需启用真实的微信 H5 支付，请在 `.env` 中补齐以下变量，并将微信商户侧回调地址指向 `/api/payments/wechat/notify`：
+
+```
+WECHAT_PAY_APP_ID=wx_xxx
+WECHAT_PAY_MCH_ID=1234567890
+WECHAT_PAY_SERIAL_NO=ABCDEF1234567890
+WECHAT_PAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+WECHAT_PAY_NOTIFY_URL=https://your-domain.com/api/payments/wechat/notify
+WECHAT_PAY_API_V3_KEY=32位APIv3密钥
+WECHAT_PAY_PLATFORM_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
+```
+
+> 私钥 / 平台证书可通过将换行替换为 `\n` 的方式写入环境变量。部署后请确保回调路由对公网可访问，否则微信支付无法推送结果通知。
+
 默认示例账号：
 
 | 角色 | 邮箱 | 密码 |

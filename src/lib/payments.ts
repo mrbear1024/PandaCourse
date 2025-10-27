@@ -1,4 +1,10 @@
 import { PaymentProvider } from "@prisma/client";
+import { AppError } from "@/lib/errors";
+import { prisma } from "@/lib/db";
+import {
+  createWechatH5Payment,
+  queryWechatPayment,
+} from "@/lib/payments/wechat";
 
 export type SupportedProvider = Extract<
   PaymentProvider,
@@ -9,6 +15,7 @@ export type CreatePaymentResult = {
   ok: boolean;
   redirectUrl: string | null;
   qrcodeUrl: string | null;
+  providerPayload?: Record<string, unknown> | null;
 };
 
 export type ConfirmPaymentResult = {
@@ -16,40 +23,80 @@ export type ConfirmPaymentResult = {
   providerTradeNo?: string | null;
 };
 
-export async function createPayment(
-  orderId: string,
-  provider: SupportedProvider,
-): Promise<CreatePaymentResult> {
+export type CreatePaymentContext = {
+  orderId: string;
+  provider: SupportedProvider;
+  amountInCents: number;
+  description: string;
+  clientIp?: string | null;
+};
+
+export async function createPayment({
+  orderId,
+  provider,
+  amountInCents,
+  description,
+  clientIp,
+}: CreatePaymentContext): Promise<CreatePaymentResult> {
   switch (provider) {
     case "MOCK":
       return {
         ok: true,
         redirectUrl: null,
         qrcodeUrl: null,
+        providerPayload: null,
       };
     case "WECHAT":
-      return {
-        ok: true,
-        redirectUrl: null,
-        qrcodeUrl: `weixin://pay/mock/${orderId}`,
-      };
+      try {
+        const result = await createWechatH5Payment({
+          outTradeNo: orderId,
+          amountInCents,
+          description,
+          clientIp: clientIp ?? "127.0.0.1",
+        });
+        try {
+          await prisma.payment.update({
+            where: { orderId },
+            data: {
+              paymentIntentId: result.prepayId,
+            },
+          });
+        } catch (error) {
+          console.warn("[wechat] persist prepay id failed", error);
+        }
+        return {
+          ok: true,
+          redirectUrl: result.h5Url,
+          qrcodeUrl: null,
+          providerPayload: {
+            prepayId: result.prepayId,
+          },
+        };
+      } catch (error) {
+        const message =
+          (error as Error).message ?? "创建微信支付订单失败，请稍后再试。";
+        throw new AppError("WECHAT_CREATE_FAILED", message, 500);
+      }
     case "ALIPAY":
       return {
         ok: true,
         redirectUrl: `https://openapi.alipay.com/gateway.do?mock_order=${orderId}`,
         qrcodeUrl: null,
+        providerPayload: null,
       };
     case "STRIPE":
       return {
         ok: true,
         redirectUrl: `https://checkout.stripe.com/mock/${orderId}`,
         qrcodeUrl: null,
+        providerPayload: null,
       };
     default:
       return {
         ok: false,
         redirectUrl: null,
         qrcodeUrl: null,
+        providerPayload: null,
       };
   }
 }
@@ -66,6 +113,27 @@ export async function confirmPayment(
         providerTradeNo: `MOCK-${orderId}`,
       };
     case "WECHAT":
+      try {
+        const query = await queryWechatPayment(orderId);
+        if (query.tradeState === "SUCCESS") {
+          return {
+            status: "SUCCESS",
+            providerTradeNo: query.transactionId ?? null,
+          };
+        }
+        if (["USERPAYING", "NOTPAY"].includes(query.tradeState)) {
+          return {
+            status: "PENDING",
+          };
+        }
+        return {
+          status: "FAILED",
+        };
+      } catch (error) {
+        const message =
+          (error as Error).message ?? "查询微信支付状态失败，请稍后再试。";
+        throw new AppError("WECHAT_QUERY_FAILED", message, 500);
+      }
     case "ALIPAY":
       return {
         status: "SUCCESS",

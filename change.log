@@ -1,0 +1,245 @@
+diff --git a/README.md b/README.md
+index 5e00319..13918cd 100644
+--- a/README.md
++++ b/README.md
+@@ -36,6 +36,22 @@ npm run dev
+ 
+ > 未配置 `DATABASE_URL` 时，应用会自动回退到演示数据模式，仅可浏览课程，登录 / 下单等能力会被禁用。
+ 
++### 微信支付 H5 配置
++
++如需启用真实的微信 H5 支付，请在 `.env` 中补齐以下变量，并将微信商户侧回调地址指向 `/api/payments/wechat/notify`：
++
++```
++WECHAT_PAY_APP_ID=wx_xxx
++WECHAT_PAY_MCH_ID=1234567890
++WECHAT_PAY_SERIAL_NO=ABCDEF1234567890
++WECHAT_PAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
++WECHAT_PAY_NOTIFY_URL=https://your-domain.com/api/payments/wechat/notify
++WECHAT_PAY_API_V3_KEY=32位APIv3密钥
++WECHAT_PAY_PLATFORM_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
++```
++
++> 私钥 / 平台证书可通过将换行替换为 `\n` 的方式写入环境变量。部署后请确保回调路由对公网可访问，否则微信支付无法推送结果通知。
++
+ 默认示例账号：
+ 
+ | 角色 | 邮箱 | 密码 |
+diff --git a/src/app/api/checkout/create/route.ts b/src/app/api/checkout/create/route.ts
+index 00d6336..2f432bb 100644
+--- a/src/app/api/checkout/create/route.ts
++++ b/src/app/api/checkout/create/route.ts
+@@ -114,7 +114,13 @@ export async function POST(request: NextRequest) {
+       idempotencyKey: parsed.data.idempotencyKey,
+     });
+ 
+-    const paymentResult = await createPayment(order.id, parsed.data.provider);
++    const paymentResult = await createPayment({
++      orderId: order.id,
++      provider: parsed.data.provider,
++      amountInCents: order.totalInCents,
++      description: `${course.name}`.slice(0, 120),
++      clientIp: ip && ip !== "unknown" ? ip : "127.0.0.1",
++    });
+ 
+     return NextResponse.json({
+       orderId: order.id,
+diff --git a/src/app/checkout/page.tsx b/src/app/checkout/page.tsx
+index 7cdfc06..a9c9cd1 100644
+--- a/src/app/checkout/page.tsx
++++ b/src/app/checkout/page.tsx
+@@ -2,10 +2,9 @@ import { redirect } from "next/navigation";
+ import { getCurrentUser } from "@/lib/auth";
+ import { findCourseById } from "@/lib/services/course-service";
+ import { PriceTag } from "@/components/price-tag";
+-import { BuyButton } from "@/components/buy-button";
+-import { Badge } from "@/components/ui/badge";
+ import { EmptyState } from "@/components/empty-state";
+ import { isDatabaseAvailable } from "@/lib/env";
++import { CheckoutPaymentForm } from "@/components/checkout/checkout-payment-form";
+ 
+ interface CheckoutPageProps {
+   searchParams: { courseId?: string };
+@@ -77,31 +76,16 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps)
+         </div>
+       </div>
+       <div className="sticky top-24 space-y-4">
+-        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-lg">
+-          <h2 className="text-lg font-semibold">支付方式</h2>
+-          <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+-            <label className="flex items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
+-              <span>模拟支付（MOCK）</span>
+-              <Badge variant="secondary">默认</Badge>
+-            </label>
+-            <p className="text-xs">
+-              Stripe / 微信 / 支付宝 等可在后续版本中扩展，此处演示幂等与订单流程。
+-            </p>
+-          </div>
+-          <BuyButton
+-            courseId={course.id}
+-            className="mt-6 w-full"
+-            disabled={!databaseAvailable}
+-          >
+-            提交订单
+-          </BuyButton>
+-          {!databaseAvailable ? (
+-            <p className="mt-3 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+-              当前使用演示数据，未连接数据库，因此暂不可创建真实订单。请配置
+-              DATABASE_URL 并运行迁移后再试。
+-            </p>
+-          ) : null}
+-        </div>
++        <CheckoutPaymentForm
++          course={{
++            id: course.id,
++            name: course.name,
++            slug: course.slug,
++            priceInCents: course.priceInCents,
++            isFree: course.isFree,
++          }}
++          databaseAvailable={databaseAvailable}
++        />
+       </div>
+     </section>
+   );
+diff --git a/src/lib/payments.ts b/src/lib/payments.ts
+index 1822f5d..4ea2ee2 100644
+--- a/src/lib/payments.ts
++++ b/src/lib/payments.ts
+@@ -1,4 +1,10 @@
+ import { PaymentProvider } from "@prisma/client";
++import { AppError } from "@/lib/errors";
++import { prisma } from "@/lib/db";
++import {
++  createWechatH5Payment,
++  queryWechatPayment,
++} from "@/lib/payments/wechat";
+ 
+ export type SupportedProvider = Extract<
+   PaymentProvider,
+@@ -9,6 +15,7 @@ export type CreatePaymentResult = {
+   ok: boolean;
+   redirectUrl: string | null;
+   qrcodeUrl: string | null;
++  providerPayload?: Record<string, unknown> | null;
+ };
+ 
+ export type ConfirmPaymentResult = {
+@@ -16,40 +23,80 @@ export type ConfirmPaymentResult = {
+   providerTradeNo?: string | null;
+ };
+ 
+-export async function createPayment(
+-  orderId: string,
+-  provider: SupportedProvider,
+-): Promise<CreatePaymentResult> {
++export type CreatePaymentContext = {
++  orderId: string;
++  provider: SupportedProvider;
++  amountInCents: number;
++  description: string;
++  clientIp?: string | null;
++};
++
++export async function createPayment({
++  orderId,
++  provider,
++  amountInCents,
++  description,
++  clientIp,
++}: CreatePaymentContext): Promise<CreatePaymentResult> {
+   switch (provider) {
+     case "MOCK":
+       return {
+         ok: true,
+         redirectUrl: null,
+         qrcodeUrl: null,
++        providerPayload: null,
+       };
+     case "WECHAT":
+-      return {
+-        ok: true,
+-        redirectUrl: null,
+-        qrcodeUrl: `weixin://pay/mock/${orderId}`,
+-      };
++      try {
++        const result = await createWechatH5Payment({
++          outTradeNo: orderId,
++          amountInCents,
++          description,
++          clientIp: clientIp ?? "127.0.0.1",
++        });
++        try {
++          await prisma.payment.update({
++            where: { orderId },
++            data: {
++              paymentIntentId: result.prepayId,
++            },
++          });
++        } catch (error) {
++          console.warn("[wechat] persist prepay id failed", error);
++        }
++        return {
++          ok: true,
++          redirectUrl: result.h5Url,
++          qrcodeUrl: null,
++          providerPayload: {
++            prepayId: result.prepayId,
++          },
++        };
++      } catch (error) {
++        const message =
++          (error as Error).message ?? "创建微信支付订单失败，请稍后再试。";
++        throw new AppError("WECHAT_CREATE_FAILED", message, 500);
++      }
+     case "ALIPAY":
+       return {
+         ok: true,
+         redirectUrl: `https://openapi.alipay.com/gateway.do?mock_order=${orderId}`,
+         qrcodeUrl: null,
++        providerPayload: null,
+       };
+     case "STRIPE":
+       return {
+         ok: true,
+         redirectUrl: `https://checkout.stripe.com/mock/${orderId}`,
+         qrcodeUrl: null,
++        providerPayload: null,
+       };
+     default:
+       return {
+         ok: false,
+         redirectUrl: null,
+         qrcodeUrl: null,
++        providerPayload: null,
+       };
+   }
+ }
+@@ -66,6 +113,27 @@ export async function confirmPayment(
+         providerTradeNo: `MOCK-${orderId}`,
+       };
+     case "WECHAT":
++      try {
++        const query = await queryWechatPayment(orderId);
++        if (query.tradeState === "SUCCESS") {
++          return {
++            status: "SUCCESS",
++            providerTradeNo: query.transactionId ?? null,
++          };
++        }
++        if (["USERPAYING", "NOTPAY"].includes(query.tradeState)) {
++          return {
++            status: "PENDING",
++          };
++        }
++        return {
++          status: "FAILED",
++        };
++      } catch (error) {
++        const message =
++          (error as Error).message ?? "查询微信支付状态失败，请稍后再试。";
++        throw new AppError("WECHAT_QUERY_FAILED", message, 500);
++      }
+     case "ALIPAY":
+       return {
+         status: "SUCCESS",

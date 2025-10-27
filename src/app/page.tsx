@@ -121,9 +121,6 @@ export default function HomePage() {
               围绕真实业务场景设计的课程矩阵，每一门都可直接落地。
             </p>
           </div>
-          <Link href="/checkout" className="text-sm font-medium text-primary hover:underline">
-            查看结算中心
-          </Link>
         </div>
         <Suspense fallback={<CourseGridSkeleton />}>
           {/* @ts-expect-error Async Server Component */}

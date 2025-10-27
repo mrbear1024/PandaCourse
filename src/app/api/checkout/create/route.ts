@@ -114,7 +114,13 @@ export async function POST(request: NextRequest) {
       idempotencyKey: parsed.data.idempotencyKey,
     });
 
-    const paymentResult = await createPayment(order.id, parsed.data.provider);
+    const paymentResult = await createPayment({
+      orderId: order.id,
+      provider: parsed.data.provider,
+      amountInCents: order.totalInCents,
+      description: `${course.name}`.slice(0, 120),
+      clientIp: ip && ip !== "unknown" ? ip : "127.0.0.1",
+    });
 
     return NextResponse.json({
       orderId: order.id,

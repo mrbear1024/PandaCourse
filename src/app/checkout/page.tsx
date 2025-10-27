@@ -2,10 +2,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { findCourseById } from "@/lib/services/course-service";
 import { PriceTag } from "@/components/price-tag";
-import { BuyButton } from "@/components/buy-button";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/empty-state";
 import { isDatabaseAvailable } from "@/lib/env";
+import { CheckoutPaymentForm } from "@/components/checkout/checkout-payment-form";
 
 interface CheckoutPageProps {
   searchParams: { courseId?: string };
@@ -77,31 +76,16 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps) 
         </div>
       </div>
       <div className="sticky top-24 space-y-4">
-        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-lg">
-          <h2 className="text-lg font-semibold">支付方式</h2>
-          <div className="mt-4 space-y-3 text-sm text-muted-foreground">
-            <label className="flex items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
-              <span>模拟支付（MOCK）</span>
-              <Badge variant="secondary">默认</Badge>
-            </label>
-            <p className="text-xs">
-              Stripe / 微信 / 支付宝 等可在后续版本中扩展，此处演示幂等与订单流程。
-            </p>
-          </div>
-          <BuyButton
-            courseId={course.id}
-            className="mt-6 w-full"
-            disabled={!databaseAvailable}
-          >
-            提交订单
-          </BuyButton>
-          {!databaseAvailable ? (
-            <p className="mt-3 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
-              当前使用演示数据，未连接数据库，因此暂不可创建真实订单。请配置
-              DATABASE_URL 并运行迁移后再试。
-            </p>
-          ) : null}
-        </div>
+        <CheckoutPaymentForm
+          course={{
+            id: course.id,
+            name: course.name,
+            slug: course.slug,
+            priceInCents: course.priceInCents,
+            isFree: course.isFree,
+          }}
+          databaseAvailable={databaseAvailable}
+        />
       </div>
     </section>
   );
