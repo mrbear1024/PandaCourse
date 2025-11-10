@@ -11,6 +11,7 @@ interface CheckoutPageProps {
 }
 
 export default async function CheckoutPage({ searchParams }: CheckoutPageProps) {
+  
   const user = await getCurrentUser();
   if (!user) {
     redirect("/auth/login?next=/checkout");
@@ -71,7 +72,7 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps) 
             </div>
           </dl>
           <p className="mt-4 text-xs text-muted-foreground">
-            下单后默认使用模拟支付，可在支付成功页查看订单状态。如需接入真实支付，仅需替换 Provider 实现。
+            下单后系统将于支付成功页同步显示订单状态。如需开通正式支付服务，请依据平台指引完成支付渠道配置。
           </p>
         </div>
       </div>

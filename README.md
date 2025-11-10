@@ -52,6 +52,10 @@ WECHAT_PAY_PLATFORM_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE
 
 > 私钥 / 平台证书可通过将换行替换为 `\n` 的方式写入环境变量。部署后请确保回调路由对公网可访问，否则微信支付无法推送结果通知。
 
+### 支付宝回调配置
+
+若在自有网关中集成支付宝，请在 `.env` 中配置 `ALIPAY_APP_ID`、`ALIPAY_PUBLIC_KEY`、`ALIPAY_PRIVATE_KEY`（可直接粘贴 Base64，一旦缺少 `-----BEGIN` 头部系统会自动补齐，也可用 `\n` 转义原始 PEM），并确保 `ALIPAY_RETURN_URL`、`ALIPAY_NOTIFY_URL` 分别指向 `/checkout/alipay/return` 与 `/api/payments/alipay/notify`。随后在支付宝开放平台登记相同的同步 / 异步回调地址，平台即可在发起 `alipay.trade.page.pay` 时生成带签名的跳转链接，并在收到 `TRADE_SUCCESS/FINISHED` 状态后更新订单。开发环境如缺少密钥，会自动跳转至 `/checkout/alipay/mock` 便于模拟流程。
+
 默认示例账号：
 
 | 角色 | 邮箱 | 密码 |

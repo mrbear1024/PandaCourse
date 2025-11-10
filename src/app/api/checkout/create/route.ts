@@ -56,8 +56,9 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = await request.json();
+    
     const parsed = checkoutCreateSchema.safeParse(payload);
-
+    
     if (!parsed.success) {
       return NextResponse.json(
         {

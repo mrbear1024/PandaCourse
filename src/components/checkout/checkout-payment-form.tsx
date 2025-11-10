@@ -7,7 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { formatCNY } from "@/lib/format";
 
-type Provider = "MOCK" | "WECHAT" | "ALIPAY" | "STRIPE";
+type Provider = "ALIPAY";
+// | "MOCK"
+// | "WECHAT"
+// | "STRIPE";
 
 const providerOptions: Array<{
   value: Provider;
@@ -15,37 +18,37 @@ const providerOptions: Array<{
   description: string;
   note?: string;
 }> = [
-  {
-    value: "MOCK",
-    label: "模拟支付（测试）",
-    description: "系统立即确认并发放课程，适用于测试流程。",
-    note: "推荐在开发环境或演示场景使用。",
-  },
-  {
-    value: "WECHAT",
-    label: "微信支付（二维码示例）",
-    description: "生成示例二维码链接，点击“已完成支付”即可走完流程。",
-    note: "当前展示为演示二维码，不会触发真实扣款。",
-  },
+  // {
+  //   value: "MOCK",
+  //   label: "模拟支付（测试）",
+  //   description: "系统立即确认并发放课程，适用于测试流程。",
+  //   note: "推荐在开发环境或演示场景使用。",
+  // },
+  // {
+  //   value: "WECHAT",
+  //   label: "微信支付（二维码示例）",
+  //   description: "生成示例二维码链接，点击“已完成支付”即可走完流程。",
+  //   note: "当前展示为演示二维码，不会触发真实扣款。",
+  // },
   {
     value: "ALIPAY",
-    label: "支付宝支付（跳转示例）",
-    description: "跳转到示例支付页面，并可手动确认支付完成。",
-    note: "当前链接仅为示例地址，不会发起真实支付。",
+    label: "支付宝支付",
+        description: "跳转到支付宝支付页面，并可手动确认支付完成。",
+        note: "系统将新开页面跳转至支付宝，请完成支付后返回此页确认。",
   },
-  {
-    value: "STRIPE",
-    label: "Stripe Checkout（国际信用卡）",
-    description: "跳转到 Stripe Checkout 示例页，模拟海外信用卡支付。",
-    note: "当前使用模拟地址，接入真实支付需替换凭据与实现。",
-  },
+  // {
+  //   value: "STRIPE",
+  //   label: "Stripe Checkout（国际信用卡）",
+  //   description: "跳转到 Stripe Checkout 示例页，模拟海外信用卡支付。",
+  //   note: "当前使用模拟地址，接入真实支付需替换凭据与实现。",
+  // },
 ];
 
 const providerLabelMap: Record<Provider, string> = {
-  MOCK: "模拟支付",
-  WECHAT: "微信支付",
+  // MOCK: "模拟支付",
+  // WECHAT: "微信支付",
   ALIPAY: "支付宝支付",
-  STRIPE: "Stripe",
+  // STRIPE: "Stripe",
 };
 
 type CourseSummary = {
@@ -72,7 +75,7 @@ export function CheckoutPaymentForm({
   databaseAvailable,
 }: CheckoutPaymentFormProps) {
   const router = useRouter();
-  const [selectedProvider, setSelectedProvider] = useState<Provider>("MOCK");
+  const [selectedProvider, setSelectedProvider] = useState<Provider>("ALIPAY");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<PendingOrderState | null>(null);
@@ -113,22 +116,22 @@ export function CheckoutPaymentForm({
         throw new Error(data?.error?.message ?? "创建订单失败");
       }
 
-      if (selectedProvider === "STRIPE") {
-        if (data.paymentIntentUrl) {
-          startRedirectTransition(() => {
-            window.location.href = data.paymentIntentUrl as string;
-          });
-          return;
-        }
-        if (data.redirectUrl) {
-          startRedirectTransition(() => {
-            window.location.href = data.redirectUrl as string;
-          });
-          return;
-        }
-      }
+      // if (selectedProvider === "STRIPE") {
+      //   if (data.paymentIntentUrl) {
+      //     startRedirectTransition(() => {
+      //       window.location.href = data.paymentIntentUrl as string;
+      //     });
+      //     return;
+      //   }
+      //   if (data.redirectUrl) {
+      //     startRedirectTransition(() => {
+      //       window.location.href = data.redirectUrl as string;
+      //     });
+      //     return;
+      //   }
+      // }
 
-      if (selectedProvider === "ALIPAY" || selectedProvider === "WECHAT") {
+      if (selectedProvider === "ALIPAY" /* || selectedProvider === "WECHAT" */) {
         if (data.paymentIntentUrl ?? data.redirectUrl) {
           const url = data.paymentIntentUrl ?? data.redirectUrl;
           window.open(url, "_blank", "noopener,noreferrer");
@@ -138,17 +141,18 @@ export function CheckoutPaymentForm({
             redirectUrl: url,
           });
           setInfoMessage(
-            selectedProvider === "WECHAT"
-              ? "已打开微信支付页面，请完成支付后返回此页确认。"
-              : "示例支付页面已打开，支付完成后请点击下方按钮确认。",
+            // selectedProvider === "WECHAT"
+            //   ? "已打开微信支付页面，请完成支付后返回此页确认。"
+            //   :
+            "支付宝支付页面已在新标签页打开，请在完成支付后点击下方按钮确认。",
           );
           return;
         }
         throw new Error("支付链接生成失败，请稍后再试。");
       }
 
-      // Default to MOCK 或未知 provider → 直接确认支付
-      await confirmPayment(data.orderId);
+      // // Default to MOCK 或未知 provider → 直接确认支付
+      // await confirmPayment(data.orderId);
     } catch (error) {
       setErrorMessage((error as Error).message ?? "支付发起失败，请稍后再试。");
     } finally {
@@ -208,7 +212,7 @@ export function CheckoutPaymentForm({
           </div>
           <Badge variant="secondary">待确认</Badge>
         </div>
-        {pendingOrder.provider === "WECHAT" && pendingOrder.redirectUrl ? (
+        {/* {pendingOrder.provider === "WECHAT" && pendingOrder.redirectUrl ? (
           <div className="space-y-2 text-sm">
             <p className="text-muted-foreground">
               已跳转至微信支付页面，如未自动打开可{" "}
@@ -226,11 +230,11 @@ export function CheckoutPaymentForm({
               （本示例使用微信 H5 支付链接，完成支付后请返回此页进行确认）
             </p>
           </div>
-        ) : null}
+        ) : null} */}
         {pendingOrder.provider === "ALIPAY" && pendingOrder.redirectUrl ? (
           <div className="space-y-2 text-sm">
             <p className="text-muted-foreground">
-              支付宝示例支付页面：
+              支付宝支付链接：
               <a
                 href={pendingOrder.redirectUrl}
                 target="_blank"
@@ -241,7 +245,7 @@ export function CheckoutPaymentForm({
               </a>
             </p>
             <p className="text-xs text-muted-foreground">
-              （链接仅用于演示，不会触发真实支付）
+              如未自动打开页面，请点击上方链接重新访问并完成支付。
             </p>
           </div>
         ) : null}
@@ -251,10 +255,7 @@ export function CheckoutPaymentForm({
           disabled={isConfirming}
           onClick={() =>
             confirmPayment(pendingOrder.orderId, {
-              tradeNo:
-                pendingOrder.qrcodeUrl ??
-                pendingOrder.redirectUrl ??
-                `mock-trade-${pendingOrder.orderId}`,
+              tradeNo: pendingOrder.redirectUrl ?? `mock-trade-${pendingOrder.orderId}`,
             })
           }
         >

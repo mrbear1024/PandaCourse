@@ -5,6 +5,7 @@ import {
   createWechatH5Payment,
   queryWechatPayment,
 } from "@/lib/payments/wechat";
+import { buildAlipayPagePayUrl, isAlipayConfigured } from "@/lib/payments/alipay";
 
 export type SupportedProvider = Extract<
   PaymentProvider,
@@ -77,13 +78,46 @@ export async function createPayment({
           (error as Error).message ?? "创建微信支付订单失败，请稍后再试。";
         throw new AppError("WECHAT_CREATE_FAILED", message, 500);
       }
-    case "ALIPAY":
-      return {
-        ok: true,
-        redirectUrl: `https://openapi.alipay.com/gateway.do?mock_order=${orderId}`,
-        qrcodeUrl: null,
-        providerPayload: null,
-      };
+    case "ALIPAY": {
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+      const fallbackRedirect = `${appUrl}/checkout/alipay/mock?orderId=${encodeURIComponent(orderId)}`;
+      if (!isAlipayConfigured()) {
+        console.warn("[alipay] config missing, fallback to mock redirect");
+        return {
+          ok: true,
+          redirectUrl: fallbackRedirect,
+          qrcodeUrl: null,
+          providerPayload: null,
+        };
+      }
+      try {
+        const redirectUrl = buildAlipayPagePayUrl({
+          outTradeNo: orderId,
+          totalAmountInCents: amountInCents,
+          subject: description,
+        });
+        return {
+          ok: true,
+          redirectUrl,
+          qrcodeUrl: null,
+          providerPayload: null,
+        };
+      } catch (error) {
+        if (error instanceof AppError && error.code === "ALIPAY_KEY_INVALID") {
+          console.warn("[alipay] private key invalid, fallback to mock redirect");
+          return {
+            ok: true,
+            redirectUrl: fallbackRedirect,
+            qrcodeUrl: null,
+            providerPayload: null,
+          };
+        }
+        console.error("createAlipayPagePayUrl error", error);
+        const message =
+          (error as Error).message ?? "创建支付宝支付订单失败，请稍后再试。";
+        throw new AppError("ALIPAY_CREATE_FAILED", message, 500);
+      }
+    }
     case "STRIPE":
       return {
         ok: true,
